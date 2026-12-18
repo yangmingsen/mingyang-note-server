@@ -29,5 +29,9 @@ public final class AuthDTO {
         private String nickname;
         private String avatar;
         private String email;
+        private String gender;
+        private String regionProvince;
+        private String regionCity;
+        private String signature;
     }
 }

@@ -137,6 +137,18 @@ public class UserServiceImpl implements UserService {
         if (req.getEmail() != null) {
             user.setEmail(req.getEmail());
         }
+        if (req.getGender() != null) {
+            user.setGender(req.getGender());
+        }
+        if (req.getRegionProvince() != null) {
+            user.setRegionProvince(req.getRegionProvince());
+        }
+        if (req.getRegionCity() != null) {
+            user.setRegionCity(req.getRegionCity());
+        }
+        if (req.getSignature() != null) {
+            user.setSignature(req.getSignature());
+        }
         userMapper.updateById(user);
         return toUserInfo(user);
     }
@@ -160,6 +172,10 @@ public class UserServiceImpl implements UserService {
         info.put("nickname", user.getNickname());
         info.put("avatar", user.getAvatar());
         info.put("email", user.getEmail());
+        info.put("gender", user.getGender() == null ? "secret" : user.getGender());
+        info.put("regionProvince", user.getRegionProvince());
+        info.put("regionCity", user.getRegionCity());
+        info.put("signature", user.getSignature());
         info.put("layoutMode", user.getLayoutMode());
         return info;
     }
