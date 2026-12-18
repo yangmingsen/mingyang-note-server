@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS t_note_share;
 DROP TABLE IF EXISTS t_note_tag;
 DROP TABLE IF EXISTS t_tag;
 DROP TABLE IF EXISTS t_note;
+DROP TABLE IF EXISTS t_file_resource;
 DROP TABLE IF EXISTS t_folder;
 DROP TABLE IF EXISTS t_user;
 
@@ -57,7 +58,12 @@ CREATE TABLE t_note (
     user_id     VARCHAR(64)  NOT NULL COMMENT '所属用户',
     folder_id   VARCHAR(64)  NOT NULL DEFAULT '0' COMMENT '所在文件夹，0为根目录',
     title       VARCHAR(255) DEFAULT '无标题笔记' COMMENT '标题',
-    content     LONGTEXT     COMMENT '富文本内容(HTML)',
+    note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/file',
+    content     LONGTEXT     COMMENT '富文本HTML或Markdown源码；file类型为空',
+    file_id     VARCHAR(128) DEFAULT NULL COMMENT 'file类型：文件服务器fileId',
+    file_name   VARCHAR(255) DEFAULT NULL COMMENT 'file类型：原始文件名',
+    file_size   BIGINT       DEFAULT 0 COMMENT 'file类型：文件字节数',
+    file_type   VARCHAR(128) DEFAULT NULL COMMENT 'file类型：Content-Type',
     summary     VARCHAR(500) DEFAULT '' COMMENT '摘要',
     starred     TINYINT(1)   DEFAULT 0 COMMENT '是否加星',
     is_deleted  TINYINT(1)   DEFAULT 0 COMMENT '是否在回收站',
@@ -68,6 +74,32 @@ CREATE TABLE t_note (
     KEY idx_user_folder (user_id, folder_id),
     KEY idx_user_update (user_id, update_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='笔记表';
+
+-- 文件服务器资源记录表（所有经 storage-sdk 上传的文件都会登记）
+CREATE TABLE t_file_resource (
+    id            VARCHAR(64)  NOT NULL COMMENT '主键',
+    file_id       VARCHAR(128) NOT NULL COMMENT '文件服务器fileId',
+    stored_name   VARCHAR(255) DEFAULT NULL COMMENT '文件服务器存储文件名(UUID+扩展名)',
+    original_name VARCHAR(255) DEFAULT NULL COMMENT '用户上传时的原始文件名',
+    file_size     BIGINT       DEFAULT 0 COMMENT '文件字节数',
+    content_type  VARCHAR(128) DEFAULT NULL COMMENT 'Content-Type',
+    file_ext      VARCHAR(16)  DEFAULT NULL COMMENT '扩展名(不含点)',
+    category      VARCHAR(16)  DEFAULT NULL COMMENT 'image/document/archive/text/other',
+    download_url  VARCHAR(512) DEFAULT NULL COMMENT '文件服务器下载地址',
+    view_url      VARCHAR(512) DEFAULT NULL COMMENT '文件服务器预览地址',
+    access_url    VARCHAR(255) DEFAULT NULL COMMENT '应用内访问地址 /api/files/{fileId}',
+    uploader_id   VARCHAR(64)  DEFAULT NULL COMMENT '上传用户ID',
+    biz_type      VARCHAR(32)  DEFAULT 'other' COMMENT 'avatar/note_file/editor_image/editor_attachment/markdown_image/other',
+    biz_id        VARCHAR(64)  DEFAULT NULL COMMENT '业务对象ID(用户ID/笔记ID等)',
+    status        TINYINT(1)   DEFAULT 1 COMMENT '1有效 0已删除',
+    delete_time   DATETIME     DEFAULT NULL COMMENT '删除时间',
+    create_time   DATETIME     DEFAULT NULL,
+    update_time   DATETIME     DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_file_id (file_id),
+    KEY idx_uploader (uploader_id, create_time),
+    KEY idx_biz (biz_type, biz_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='文件服务器资源记录表';
 
 -- 标签表
 CREATE TABLE t_tag (

@@ -29,8 +29,10 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || path.startsWith("/api/auth/register")
                 || path.startsWith("/api/share/")
                 // 文件流访问：<img>/<a> 标签不会携带 Authorization 头，
-                // fileId 为随机 UUID 不可枚举，故放行 GET /api/files/**（上传/删除仍需登录）
-                || (path.startsWith("/api/files/") && "GET".equalsIgnoreCase(request.getMethod()))) {
+                // fileId 为随机 UUID 不可枚举，故仅放行 GET /api/files/{fileId}；
+                // /api/files/resources 是登录用户的资源记录查询，不能放行。
+                || (path.startsWith("/api/files/") && !path.equals("/api/files/resources")
+                    && "GET".equalsIgnoreCase(request.getMethod()))) {
             return true;
         }
 

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import top.yms.note.common.BusinessException;
 import top.yms.note.common.R;
+import top.yms.note.entity.FileResourceEntity;
 import top.yms.note.service.FileService;
 import top.yms.storage.entity.FileMetaVo;
 import top.yms.storage.entity.UploadResp;
@@ -15,6 +16,7 @@ import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -35,9 +37,20 @@ public class FileController {
      * 通用文件上传（登录后可调用）。返回 fileId / downloadUrl / viewUrl。
      */
     @PostMapping("/upload")
-    public R<Map<String, Object>> upload(@RequestParam("file") MultipartFile file) {
-        UploadResp resp = fileService.upload(file);
+    public R<Map<String, Object>> upload(@RequestParam("file") MultipartFile file,
+                                         @RequestParam(value = "bizType", required = false) String bizType,
+                                         @RequestParam(value = "bizId", required = false) String bizId) {
+        UploadResp resp = fileService.upload(file, bizType, bizId);
         return R.ok(toMap(resp));
+    }
+
+    /**
+     * 查询当前用户上传的文件资源记录（便于核对 fileId 与业务归属）。
+     */
+    @GetMapping("/resources")
+    public R<List<FileResourceEntity>> resources(@RequestParam(value = "bizType", required = false) String bizType,
+                                                 @RequestParam(value = "status", required = false) Integer status) {
+        return R.ok(fileService.listResources(bizType, status));
     }
 
     /**

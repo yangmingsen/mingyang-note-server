@@ -1,6 +1,8 @@
 package top.yms.note.controller;
 
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import top.yms.note.common.R;
 import top.yms.note.dto.NoteDTO;
 import top.yms.note.entity.NoteEntity;
@@ -39,6 +41,14 @@ public class NoteController {
     @PostMapping
     public R<NoteEntity> create(@RequestBody NoteDTO.SaveRequest req) {
         return R.ok(noteService.create(req));
+    }
+
+    /** 上传文件生成 file 类型笔记（文件存文件服务器，MySQL 存 fileId 与元数据） */
+    @PostMapping(value = "/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public R<NoteEntity> createFile(@RequestParam("file") MultipartFile file,
+                                    @RequestParam(value = "folderId", required = false) String folderId,
+                                    @RequestParam(value = "title", required = false) String title) {
+        return R.ok(noteService.createFile(file, folderId, title));
     }
 
     @PutMapping("/{id}")

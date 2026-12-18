@@ -57,8 +57,17 @@ public class AuthController {
      */
     @PostMapping("/avatar")
     public R<Map<String, Object>> avatar(@RequestParam("file") MultipartFile file) {
-        UploadResp resp = fileService.upload(file, AVATAR_MAX_BYTES, AVATAR_TYPES);
+        String userId = userService.getCurrentUser().getId();
+        String oldAvatar = userService.getCurrentUser().getAvatar();
+        UploadResp resp = fileService.upload(file, AVATAR_MAX_BYTES, AVATAR_TYPES,
+                FileService.BIZ_AVATAR, userId);
         Map<String, Object> user = userService.updateAvatar(resp.getFileId());
+        // 旧头像不再被引用，同步清理文件服务器与资源记录
+        if (oldAvatar != null && !oldAvatar.isBlank()
+                && !oldAvatar.startsWith("http") && !oldAvatar.startsWith("/")
+                && !oldAvatar.equals(resp.getFileId())) {
+            fileService.delete(oldAvatar);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("fileId", resp.getFileId());
         result.put("downloadUrl", resp.getDownloadUrl());
