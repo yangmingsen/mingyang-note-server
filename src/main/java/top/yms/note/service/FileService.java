@@ -19,6 +19,7 @@ import java.util.Set;
 public interface FileService {
 
     String BIZ_AVATAR = "avatar";
+    String BIZ_BACKGROUND = "background";
     String BIZ_NOTE_FILE = "note_file";
     String BIZ_EDITOR_IMAGE = "editor_image";
     String BIZ_EDITOR_ATTACHMENT = "editor_attachment";

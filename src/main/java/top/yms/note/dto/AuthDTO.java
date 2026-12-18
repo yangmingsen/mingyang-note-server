@@ -28,6 +28,8 @@ public final class AuthDTO {
     public static class ProfileRequest {
         private String nickname;
         private String avatar;
+        /** 背景图：fileId 或 http(s) 地址；传空字符串表示恢复默认背景 */
+        private String backgroundImage;
         private String email;
         private String gender;
         private String regionProvince;

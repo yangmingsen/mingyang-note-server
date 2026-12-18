@@ -14,6 +14,8 @@ public class UserEntity extends BaseEntity {
     private String password;
     private String nickname;
     private String avatar;
+    /** 背景图：fileId（走文件服务器）或 http(s) 外部地址，空表示使用默认背景 */
+    private String backgroundImage;
     private String email;
     private String gender;
     private String regionProvince;

@@ -134,6 +134,10 @@ public class UserServiceImpl implements UserService {
         if (req.getAvatar() != null) {
             user.setAvatar(req.getAvatar());
         }
+        if (req.getBackgroundImage() != null) {
+            // 用空串而非 null：MyBatis-Plus updateById 默认忽略 null 字段，空串才能持久化"恢复默认"
+            user.setBackgroundImage(req.getBackgroundImage().isBlank() ? "" : req.getBackgroundImage().trim());
+        }
         if (req.getEmail() != null) {
             user.setEmail(req.getEmail());
         }
@@ -165,6 +169,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Map<String, Object> updateBackground(String background) {
+        UserEntity user = getCurrentUser();
+        user.setBackgroundImage(background == null || background.isBlank() ? "" : background.trim());
+        userMapper.updateById(user);
+        return toUserInfo(user);
+    }
+
+    @Override
     public Map<String, Object> updateLayout(String layoutMode) {
         if (!Set.of("three", "two", "one").contains(layoutMode)) {
             throw new BusinessException("不支持的布局模式");
@@ -182,6 +194,7 @@ public class UserServiceImpl implements UserService {
         info.put("username", user.getUsername());
         info.put("nickname", user.getNickname());
         info.put("avatar", user.getAvatar());
+        info.put("backgroundImage", user.getBackgroundImage());
         info.put("email", user.getEmail());
         info.put("gender", user.getGender() == null ? "secret" : user.getGender());
         info.put("regionProvince", user.getRegionProvince());
