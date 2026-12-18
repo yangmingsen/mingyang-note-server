@@ -154,6 +154,17 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Map<String, Object> updateAvatar(String fileId) {
+        if (fileId == null || fileId.isBlank()) {
+            throw new BusinessException("头像 fileId 不能为空");
+        }
+        UserEntity user = getCurrentUser();
+        user.setAvatar(fileId);
+        userMapper.updateById(user);
+        return toUserInfo(user);
+    }
+
+    @Override
     public Map<String, Object> updateLayout(String layoutMode) {
         if (!Set.of("three", "two", "one").contains(layoutMode)) {
             throw new BusinessException("不支持的布局模式");

@@ -20,6 +20,7 @@
         <mybatis-plus.version>3.5.16</mybatis-plus.version>
         <jjwt.version>0.12.6</jjwt.version>
         <lombok.version>1.18.46</lombok.version>
+        <storage.sdk.version>1.0.2</storage.sdk.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -61,6 +62,12 @@
             <artifactId>lombok</artifactId>
             <version>${lombok.version}</version>
             <optional>true</optional>
+        </dependency>
+        <!-- 文件存储 SDK（Spring Boot 2 编译，通过 @Import 显式导入自动配置，见 StorageSdkConfiguration） -->
+        <dependency>
+            <groupId>top.yms.storage</groupId>
+            <artifactId>storage-sdk</artifactId>
+            <version>${storage.sdk.version}</version>
         </dependency>
     </dependencies>
 

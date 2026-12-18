@@ -1,3 +1,16 @@
+# 当前 dev 环境端口（覆盖主配置，便于本地多实例）
+server:
+  port: 8021
+
+# 文件存储服务（storage-sdk 1.0.2，配置见 StorageSdkConfiguration）
+# 后续正式开通 token 后自行调整 sysId/token 即可
+storage:
+  client:
+    host: 127.0.0.1
+    port: 9005
+    sysId: A004_PRD
+    token: c6538cf45d7947299a2191522307b517
+
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver

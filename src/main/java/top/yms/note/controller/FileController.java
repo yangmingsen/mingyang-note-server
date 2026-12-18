@@ -1,0 +1,90 @@
+package top.yms.note.controller;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import top.yms.note.common.BusinessException;
+import top.yms.note.common.R;
+import top.yms.note.service.FileService;
+import top.yms.storage.entity.FileMetaVo;
+import top.yms.storage.entity.UploadResp;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 通用文件存储接口（图片/附件复用）。
+ * 上传返回 fileId；访问走 /api/files/{fileId} 由文件服务器取流。
+ */
+@RestController
+@RequestMapping("/api/files")
+public class FileController {
+
+    private final FileService fileService;
+
+    public FileController(FileService fileService) {
+        this.fileService = fileService;
+    }
+
+    /**
+     * 通用文件上传（登录后可调用）。返回 fileId / downloadUrl / viewUrl。
+     */
+    @PostMapping("/upload")
+    public R<Map<String, Object>> upload(@RequestParam("file") MultipartFile file) {
+        UploadResp resp = fileService.upload(file);
+        return R.ok(toMap(resp));
+    }
+
+    /**
+     * 按 fileId 在线访问文件（图片直接内联显示）。
+     * fileId 为随机 UUID，不可枚举；加入拦截器白名单以支持 <img src> 直接加载。
+     */
+    @GetMapping("/{fileId}")
+    public void stream(@PathVariable String fileId, HttpServletResponse response) {
+        FileMetaVo meta = fileService.getMeta(fileId);
+        String type = (meta != null && meta.getType() != null && !meta.getType().isBlank())
+                ? meta.getType() : "application/octet-stream";
+        response.setContentType(type);
+        // 图片类内联；其余类型作为下载
+        if (type.startsWith("image/")) {
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "public, max-age=86400");
+        } else {
+            String name = (meta != null && meta.getName() != null) ? meta.getName() : fileId;
+            String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded);
+        }
+        try (InputStream in = fileService.getStream(fileId); OutputStream out = response.getOutputStream()) {
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) != -1) {
+                out.write(buf, 0, len);
+            }
+            out.flush();
+        } catch (Exception e) {
+            throw new BusinessException("文件访问失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 删除文件（登录后可调用）。
+     */
+    @DeleteMapping("/{fileId}")
+    public R<Void> delete(@PathVariable String fileId) {
+        fileService.delete(fileId);
+        return R.ok();
+    }
+
+    private Map<String, Object> toMap(UploadResp resp) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("fileId", resp.getFileId());
+        m.put("downloadUrl", resp.getDownloadUrl());
+        m.put("viewUrl", resp.getViewUrl());
+        m.put("accessUrl", "/api/files/" + resp.getFileId());
+        return m;
+    }
+}
