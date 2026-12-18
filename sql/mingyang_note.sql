@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS t_note_tag;
 DROP TABLE IF EXISTS t_tag;
 DROP TABLE IF EXISTS t_note;
 DROP TABLE IF EXISTS t_file_resource;
+DROP TABLE IF EXISTS t_user_state;
 DROP TABLE IF EXISTS t_folder;
 DROP TABLE IF EXISTS t_user;
 
@@ -101,6 +102,15 @@ CREATE TABLE t_file_resource (
     KEY idx_uploader (uploader_id, create_time),
     KEY idx_biz (biz_type, biz_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='文件服务器资源记录表';
+
+-- 用户 UI 状态快照表（每用户一行，与 t_user.id 一致）
+CREATE TABLE t_user_state (
+    id          VARCHAR(64)  NOT NULL COMMENT '主键，与 t_user.id 一致（每用户一行）',
+    state_json  LONGTEXT     COMMENT '前端 UI 状态快照 JSON',
+    create_time DATETIME     DEFAULT NULL,
+    update_time DATETIME     DEFAULT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户UI状态快照表';
 
 -- 标签表
 CREATE TABLE t_tag (
