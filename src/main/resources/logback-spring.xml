@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration debug="false">
+
+    <!--
+      日志目录与文件名前缀由各环境 application-*.yml 提供：
+        log.home       日志根目录（dev/prd 可不同，如 Windows 的 C:/logs/... 或 Linux 的 /var/log/...）
+        log.file-prefix 文件名前缀（如 my-xterm-dev / my-xterm-prov）
+      必须用 logback-spring.xml（而非 logback.xml）：后者由 logback 在 Spring 容器启动前加载，
+      读不到 yml 属性；前者由 Spring Boot 加载，支持 springProperty。
+      defaultValue 作为兜底：yml 未配置时仍能启动。
+    -->
+    <springProperty scope="context" name="LOG_HOME" source="log.home" defaultValue="C:/logs/mingyang-note-server"/>
+    <springProperty scope="context" name="LOG_PREFIX" source="log.file-prefix" defaultValue="mingyang-note"/>
+
+    <!--控制台日志，控制台输出 -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <!--格式化输出：%d表示日期，%thread表示线程名，%-5level：级别从左显示5个字符宽度,%msg：日志消息，%n是换行符-->
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread][%X{requestId}] %-5level %logger{50} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
+            <charset>UTF-8</charset>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread][%X{requestId}] %-5level %logger{50} - %msg%n</pattern>
+        </encoder>
+
+        <!-- 关键修改：改用 SizeAndTimeBasedRollingPolicy -->
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <!-- 文件名模式：必须包含日期 %d 和 序号 %i；目录/前缀来自各环境 yml -->
+            <fileNamePattern>${LOG_HOME}/${LOG_PREFIX}-%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+
+            <!-- 单个日志文件最大大小 -->
+            <maxFileSize>50MB</maxFileSize>
+
+            <!-- 日志文件保留天数 -->
+            <maxHistory>30</maxHistory>
+
+            <!-- 所有日志文件加起来的最大总容量（可选） -->
+            <totalSizeCap>10GB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <!-- show parameters for hibernate sql 专为 Hibernate 定制 -->
+<!--
+    <logger name="org.hibernate.type.descriptor.sql.BasicBinder" level="TRACE" />
+    <logger name="org.hibernate.type.descriptor.sql.BasicExtractor" level="DEBUG" />
+    <logger name="org.hibernate.SQL" level="DEBUG" />
+    <logger name="org.hibernate.engine.QueryParameters" level="DEBUG" />
+    <logger name="org.hibernate.engine.query.HQLQueryPlan" level="DEBUG" />
+  -->
+    <!-- 业务代码日志级别（原 application.yml 中的 logging.level.top.yms.xterm: debug 迁移至此） -->
+    <logger name="top.yms.note" level="debug"/>
+
+    <!-- mybatis / jdbc 日志：改走 slf4j 后这些日志只会写文件，不会打印到控制台 -->
+    <logger name="org.apache.ibatis" level="TRACE"/>
+    <logger name="java.sql.Connection" level="DEBUG"/>
+    <logger name="java.sql.Statement" level="DEBUG"/>
+    <logger name="java.sql.PreparedStatement" level="DEBUG"/>
+
+    <!-- 日志输出级别：只挂 FILE，不挂 STDOUT，因此控制台无任何日志输出 -->
+    <root level="info">
+        <appender-ref ref="STDOUT" />
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

@@ -1,0 +1,41 @@
+# 当前 dev 环境端口（覆盖主配置，便于本地多实例）
+server:
+  port: 8021
+
+# 文件存储服务（storage-sdk 1.0.2，配置见 StorageSdkConfiguration）
+# 后续正式开通 token 后自行调整 sysId/token 即可
+#storage:
+#  client:
+#    host: 127.0.0.1
+#    port: 9005
+#    sysId: A004_PRD
+#    token: c6538cf45d7947299a2191522307b517
+
+storage:
+  client:
+    host: 127.0.0.1
+    port: 8005
+    sysId: A005_DEV
+    token: dev38cf45d7947299a2191522307b512
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/mingyang_note_dev?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull
+    username: root
+    password: ymsyms
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 2
+      connection-timeout: 30000
+
+# 跨域：host + port 笛卡尔积组合出允许的 origin（本机 IP 由 GlobalCorsConfig 自动追加）
+cors:
+  allowed-hosts: localhost,127.0.0.1
+  allowed-ports: 5173,5174
+  allowed-method: OPTIONS,HEAD,GET,POST,PUT,DELETE,PATCH
+
+# 日志配置（由 logback-spring.xml 读取；路径分隔符用 / 兼容 Windows/Linux）
+log:
+  home: C:/logs/dev/mingyang-note-server
+  file-prefix: mingyang-note
