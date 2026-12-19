@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import top.yms.note.common.BusinessException;
 import top.yms.note.common.R;
+import top.yms.note.dto.TextPreviewVO;
 import top.yms.note.entity.FileResourceEntity;
 import top.yms.note.service.FileService;
 import top.yms.storage.entity.FileMetaVo;
@@ -51,6 +52,16 @@ public class FileController {
     public R<List<FileResourceEntity>> resources(@RequestParam(value = "bizType", required = false) String bizType,
                                                  @RequestParam(value = "status", required = false) Integer status) {
         return R.ok(fileService.listResources(bizType, status));
+    }
+
+    /**
+     * 读取文件文本预览（用于 file 类型笔记的内容展示）。
+     * 预设文本扩展名或 Tika 检测为文本时返回正文与语言标识；二进制返回 isText=false。
+     */
+    @GetMapping("/{fileId}/text")
+    public R<TextPreviewVO> text(@PathVariable String fileId,
+                                 @RequestParam(value = "name", required = false) String name) {
+        return R.ok(fileService.readTextPreview(fileId, name));
     }
 
     /**

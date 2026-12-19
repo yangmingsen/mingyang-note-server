@@ -3,9 +3,11 @@ package top.yms.note.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.Resource;
+import org.apache.tika.Tika;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import top.yms.note.common.BusinessException;
+import top.yms.note.dto.TextPreviewVO;
 import top.yms.note.entity.FileResourceEntity;
 import top.yms.note.mapper.FileResourceMapper;
 import top.yms.note.service.FileService;
@@ -14,10 +16,13 @@ import top.yms.storage.client.StorageClient;
 import top.yms.storage.entity.FileMetaVo;
 import top.yms.storage.entity.UploadResp;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,7 +40,36 @@ public class FileServiceImpl implements FileService {
     private static final Set<String> ARCHIVE_EXTS = Set.of("zip", "rar", "7z", "tar", "gz");
     private static final Set<String> TEXT_EXTS = Set.of(
             "md", "markdown", "txt", "rtf", "json", "xml", "html", "htm", "css",
-            "js", "ts", "jsx", "tsx", "java", "py", "sql", "sh", "yaml", "yml");
+            "js", "ts", "jsx", "tsx", "java", "py", "sql", "sh", "bash", "yaml", "yml",
+            "c", "h", "cpp", "hpp", "cc", "cs", "go", "rs", "php", "rb", "kt", "swift",
+            "scala", "vue", "ini", "conf", "properties", "csv", "log", "bat", "ps1");
+
+    /** 扩展名 → highlight.js 语言标识（用于前端代码高亮） */
+    private static final Map<String, String> LANG_BY_EXT = Map.ofEntries(
+            Map.entry("java", "java"), Map.entry("py", "python"), Map.entry("c", "c"),
+            Map.entry("h", "c"), Map.entry("cpp", "cpp"), Map.entry("hpp", "cpp"), Map.entry("cc", "cpp"),
+            Map.entry("cs", "csharp"), Map.entry("go", "go"), Map.entry("rs", "rust"),
+            Map.entry("php", "php"), Map.entry("rb", "ruby"), Map.entry("kt", "kotlin"),
+            Map.entry("swift", "swift"), Map.entry("scala", "scala"), Map.entry("js", "javascript"),
+            Map.entry("jsx", "javascript"), Map.entry("ts", "typescript"), Map.entry("tsx", "typescript"),
+            Map.entry("vue", "xml"), Map.entry("html", "xml"), Map.entry("htm", "xml"),
+            Map.entry("xml", "xml"), Map.entry("css", "css"), Map.entry("json", "json"),
+            Map.entry("yaml", "yaml"), Map.entry("yml", "yaml"), Map.entry("sql", "sql"),
+            Map.entry("sh", "bash"), Map.entry("bash", "bash"), Map.entry("md", "markdown"),
+            Map.entry("markdown", "markdown"), Map.entry("ini", "ini"), Map.entry("conf", "ini"),
+            Map.entry("properties", "ini"), Map.entry("txt", "plaintext"), Map.entry("rtf", "plaintext"),
+            Map.entry("csv", "plaintext"), Map.entry("log", "plaintext"), Map.entry("bat", "dos"),
+            Map.entry("ps1", "powershell"));
+
+    /** 文本预览最大读取字节数：2MB，超出截断 */
+    private static final int TEXT_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
+
+    /** Tika 判定为文本型的非 text/* MIME（如 application/json） */
+    private static final Set<String> TEXT_LIKE_MIME = Set.of(
+            "application/json", "application/xml", "application/javascript", "application/x-javascript",
+            "application/x-yaml", "application/sql", "application/x-sh", "application/x-httpd-php");
+
+    private static final Tika TIKA = new Tika();
 
     @Resource
     private StorageClient storageClient;
@@ -142,6 +176,61 @@ public class FileServiceImpl implements FileService {
         } catch (Exception e) {
             throw new BusinessException("文件读取失败：" + e.getMessage());
         }
+    }
+
+    @Override
+    public TextPreviewVO readTextPreview(String fileId, String fileName) {
+        String name = fileName == null ? "" : fileName;
+        String ext = extFromName(name).toLowerCase(Locale.ROOT);
+        try (InputStream in = getStream(fileId)) {
+            // 读取至上限 +1 字节用于判断是否截断
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            while (total <= TEXT_PREVIEW_MAX_BYTES) {
+                int n = in.read(buf, 0, Math.min(buf.length, TEXT_PREVIEW_MAX_BYTES + 1 - total));
+                if (n < 0) break;
+                if (n == 0) continue;
+                bos.write(buf, 0, n);
+                total += n;
+            }
+            boolean truncated = total > TEXT_PREVIEW_MAX_BYTES;
+            byte[] bytes = bos.toByteArray();
+            if (bytes.length == 0) return TextPreviewVO.notText(name);
+
+            // 用 Tika 基于内容签名检测 MIME（结合文件名辅助判断）
+            String mime;
+            try {
+                mime = TIKA.detect(bytes, name);
+            } catch (Exception e) {
+                mime = "application/octet-stream";
+            }
+            boolean knownTextExt = TEXT_EXTS.contains(ext);
+            boolean textByTika = mime != null && (mime.startsWith("text/") || TEXT_LIKE_MIME.contains(mime));
+
+            // 预设文本扩展名 或 Tika 判定为文本 → 可读；否则不支持
+            if (!knownTextExt && !textByTika) {
+                return TextPreviewVO.notText(name);
+            }
+
+            TextPreviewVO vo = new TextPreviewVO();
+            vo.setText(true);
+            vo.setFileName(name);
+            vo.setTruncated(truncated);
+            vo.setSource(knownTextExt ? "ext" : "detect");
+            vo.setLanguage(LANG_BY_EXT.getOrDefault(ext, ""));
+            // UTF-8 宽容解码：非法字节替换为 U+FFFD，避免二进制误入时抛异常
+            vo.setContent(new String(bytes, StandardCharsets.UTF_8));
+            return vo;
+        } catch (Exception e) {
+            throw new BusinessException("文件文本读取失败：" + e.getMessage());
+        }
+    }
+
+    private String extFromName(String name) {
+        int dot = name.lastIndexOf('.');
+        if (dot < 0 || dot == name.length() - 1) return "";
+        return name.substring(dot + 1);
     }
 
     @Override

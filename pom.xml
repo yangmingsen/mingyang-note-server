@@ -21,6 +21,7 @@
         <jjwt.version>0.12.6</jjwt.version>
         <lombok.version>1.18.46</lombok.version>
         <storage.sdk.version>1.0.2</storage.sdk.version>
+        <tika.version>2.9.2</tika.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -68,6 +69,12 @@
             <groupId>top.yms.storage</groupId>
             <artifactId>storage-sdk</artifactId>
             <version>${storage.sdk.version}</version>
+        </dependency>
+        <!-- 文件类型检测：基于 magic bytes 判断是否为文本，替代手写字节检测算法 -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-core</artifactId>
+            <version>${tika.version}</version>
         </dependency>
     </dependencies>
 

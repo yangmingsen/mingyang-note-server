@@ -1,6 +1,7 @@
 package top.yms.note.service;
 
 import org.springframework.web.multipart.MultipartFile;
+import top.yms.note.dto.TextPreviewVO;
 import top.yms.note.entity.FileResourceEntity;
 import top.yms.storage.entity.FileMetaVo;
 import top.yms.storage.entity.UploadResp;
@@ -44,6 +45,12 @@ public interface FileService {
 
     /** 按 fileId 获取文件输入流。 */
     InputStream getStream(String fileId);
+
+    /**
+     * 读取文件文本预览：预设文本扩展名直接读取；未知扩展名读取头部字节检测是否文本。
+     * 二进制文件返回 isText=false。用于 file 类型笔记的内容展示。
+     */
+    TextPreviewVO readTextPreview(String fileId, String fileName);
 
     /** 按 fileId 删除文件，并把资源记录标记为已删除。 */
     void delete(String fileId);
