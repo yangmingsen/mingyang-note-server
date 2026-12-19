@@ -22,5 +22,8 @@ spring:
       minimum-idle: 2
       connection-timeout: 30000
 
+# 跨域：host + port 笛卡尔积组合出允许的 origin（本机 IP 由 GlobalCorsConfig 自动追加）
 cors:
-  allowed-origins: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
+  allowed-hosts: localhost,127.0.0.1
+  allowed-ports: 5173,5174
+  allowed-method: OPTIONS,HEAD,GET,POST,PUT,DELETE,PATCH
