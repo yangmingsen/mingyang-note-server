@@ -13,10 +13,16 @@ import top.yms.note.entity.NoteTagEntity;
 import top.yms.note.mapper.*;
 import top.yms.note.service.FileService;
 import top.yms.note.service.NoteService;
+import top.yms.note.service.NoteVersionService;
 import top.yms.note.util.UserContext;
 import top.yms.storage.entity.UploadResp;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,6 +32,12 @@ public class NoteServiceImpl implements NoteService {
     private static final String TYPE_MARKDOWN = "markdown";
     private static final String TYPE_FILE = "file";
     private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
+    private static final List<String> MARKDOWN_EXTENSIONS = List.of(".md", ".markdown", ".mdown", ".mkd");
+    private static final Pattern MD_HEADING = Pattern.compile("(?m)^#{1,6}\\s+\\S");
+    private static final Pattern MD_LIST = Pattern.compile("(?m)^\\s*[-*+]\\s+\\S");
+    private static final Pattern MD_QUOTE = Pattern.compile("(?m)^\\s*>\\s+\\S");
+    private static final Pattern MD_LINK = Pattern.compile("\\[[^\\]]+\\]\\([^)]+\\)");
+    private static final Pattern MD_EMPHASIS = Pattern.compile("\\*\\*[^*]+\\*\\*|__[^_]+__");
 
     private final NoteMapper noteMapper;
     private final FolderMapper folderMapper;
@@ -33,16 +45,18 @@ public class NoteServiceImpl implements NoteService {
     private final NoteTagMapper noteTagMapper;
     private final NoteShareMapper noteShareMapper;
     private final FileService fileService;
+    private final NoteVersionService noteVersionService;
 
     public NoteServiceImpl(NoteMapper noteMapper, FolderMapper folderMapper, TagMapper tagMapper,
                            NoteTagMapper noteTagMapper, NoteShareMapper noteShareMapper,
-                           FileService fileService) {
+                           FileService fileService, NoteVersionService noteVersionService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.tagMapper = tagMapper;
         this.noteTagMapper = noteTagMapper;
         this.noteShareMapper = noteShareMapper;
         this.fileService = fileService;
+        this.noteVersionService = noteVersionService;
     }
 
     @Override
@@ -132,6 +146,8 @@ public class NoteServiceImpl implements NoteService {
         note.setStarred(req.getStarred() != null && req.getStarred() == 1 ? 1 : 0);
         note.setIsDeleted(0);
         noteMapper.insert(note);
+        // 初始版本：与页面新建/Markdown 上传对齐，后续每次正文变化再新增版本
+        noteVersionService.record(note);
         if (req.getTagIds() != null) {
             setTags(note.getId(), req.getTagIds());
         }
@@ -153,6 +169,18 @@ public class NoteServiceImpl implements NoteService {
         String original = file.getOriginalFilename() == null ? "未命名文件" : file.getOriginalFilename();
         original = original.replace('\\', '/');
         original = original.substring(original.lastIndexOf('/') + 1);
+
+        // Markdown 在后端识别并解析为文本笔记：正文入库，不上传文件服务器、不产生资源记录。
+        // 前端只需统一走本接口，无需自己判断扩展名或读取文件内容。
+        if (isMarkdownUpload(file, original)) {
+            NoteDTO.SaveRequest req = new NoteDTO.SaveRequest();
+            req.setTitle(title != null && !title.isBlank() ? title.trim() : stripMarkdownExtension(original));
+            req.setNoteType(TYPE_MARKDOWN);
+            req.setContent(readMarkdownContent(file));
+            req.setFolderId(targetFolder);
+            return create(req);
+        }
+
         String noteId = UUID.randomUUID().toString().replace("-", "");
         UploadResp resp = fileService.upload(file, MAX_FILE_BYTES, null, FileService.BIZ_NOTE_FILE, noteId);
         try {
@@ -176,6 +204,51 @@ public class NoteServiceImpl implements NoteService {
             try { fileService.delete(resp.getFileId()); } catch (Exception ignored) { }
             throw e;
         }
+    }
+
+    /** 扩展名 / MIME 明确为 Markdown，或 UTF-8 文本中同时出现两种以上典型 Markdown 语法，则按 Markdown 处理 */
+    private boolean isMarkdownUpload(MultipartFile file, String filename) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (MARKDOWN_EXTENSIONS.stream().anyMatch(lower::endsWith)) return true;
+        String contentType = file.getContentType();
+        if (contentType != null && contentType.toLowerCase(Locale.ROOT).contains("markdown")) return true;
+        String text = decodeUtf8OrNull(file);
+        if (text == null || text.isBlank()) return false;
+        int signals = 0;
+        if (MD_HEADING.matcher(text).find()) signals++;
+        if (text.contains("```") || text.contains("~~~")) signals++;
+        if (MD_LIST.matcher(text).find()) signals++;
+        if (MD_QUOTE.matcher(text).find()) signals++;
+        if (MD_LINK.matcher(text).find()) signals++;
+        if (MD_EMPHASIS.matcher(text).find()) signals++;
+        return signals >= 2;
+    }
+
+    private String readMarkdownContent(MultipartFile file) {
+        String text = decodeUtf8OrNull(file);
+        if (text == null) throw new BusinessException("Markdown 文件必须是 UTF-8 编码的文本");
+        return text;
+    }
+
+    /** 严格 UTF-8 解码，避免把二进制误当文本；同时去掉 BOM */
+    private String decodeUtf8OrNull(MultipartFile file) {
+        try {
+            CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT);
+            String text = decoder.decode(ByteBuffer.wrap(file.getBytes())).toString();
+            return text.startsWith("\uFEFF") ? text.substring(1) : text;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String stripMarkdownExtension(String filename) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        for (String ext : MARKDOWN_EXTENSIONS) {
+            if (lower.endsWith(ext)) return filename.substring(0, filename.length() - ext.length());
+        }
+        return filename;
     }
 
     @Override
@@ -226,6 +299,8 @@ public class NoteServiceImpl implements NoteService {
             note.setFolderId(folderId);
         }
         noteMapper.updateById(note);
+        // 正文存 MySQL 的笔记每次保存新增一条版本；服务内部会跳过正文未变化的保存及 file 类型
+        noteVersionService.record(note);
         if (req.getTagIds() != null) {
             setTags(id, req.getTagIds());
         }
@@ -260,6 +335,7 @@ public class NoteServiceImpl implements NoteService {
         noteShareMapper.delete(new LambdaQueryWrapper<NoteShareEntity>()
                 .eq(NoteShareEntity::getNoteId, id)
                 .eq(NoteShareEntity::getUserId, userId));
+        noteVersionService.deleteByNoteId(id);
         noteMapper.deleteById(id);
         // 文件类型笔记彻底删除时，同步清理文件服务器上的二进制文件
         if (TYPE_FILE.equals(note.getNoteType()) && note.getFileId() != null && !note.getFileId().isBlank()) {

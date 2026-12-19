@@ -6,7 +6,9 @@ import org.springframework.web.multipart.MultipartFile;
 import top.yms.note.common.R;
 import top.yms.note.dto.NoteDTO;
 import top.yms.note.entity.NoteEntity;
+import top.yms.note.entity.NoteVersionEntity;
 import top.yms.note.service.NoteService;
+import top.yms.note.service.NoteVersionService;
 
 import java.util.List;
 
@@ -15,9 +17,11 @@ import java.util.List;
 public class NoteController {
 
     private final NoteService noteService;
+    private final NoteVersionService noteVersionService;
 
-    public NoteController(NoteService noteService) {
+    public NoteController(NoteService noteService, NoteVersionService noteVersionService) {
         this.noteService = noteService;
+        this.noteVersionService = noteVersionService;
     }
 
     @GetMapping
@@ -43,7 +47,7 @@ public class NoteController {
         return R.ok(noteService.create(req));
     }
 
-    /** 上传文件生成 file 类型笔记（文件存文件服务器，MySQL 存 fileId 与元数据） */
+    /** 上传文件：Markdown 由后端解析为文本笔记存库；其余生成 file 类型笔记（二进制存文件服务器，MySQL 存元数据） */
     @PostMapping(value = "/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public R<NoteEntity> createFile(@RequestParam("file") MultipartFile file,
                                     @RequestParam(value = "folderId", required = false) String folderId,
@@ -72,6 +76,20 @@ public class NoteController {
     public R<Void> deletePermanent(@PathVariable String id) {
         noteService.deletePermanent(id);
         return R.ok();
+    }
+
+    /** 正文版本列表（不含正文）；file 类型笔记无版本 */
+    @GetMapping("/{id}/versions")
+    public R<List<NoteVersionEntity>> versions(@PathVariable String id) {
+        noteService.get(id); // 校验笔记归属
+        return R.ok(noteVersionService.list(id));
+    }
+
+    /** 单个版本详情（含当时的正文原文） */
+    @GetMapping("/{id}/versions/{versionId}")
+    public R<NoteVersionEntity> version(@PathVariable String id, @PathVariable String versionId) {
+        noteService.get(id); // 校验笔记归属
+        return R.ok(noteVersionService.get(id, versionId));
     }
 
     @PutMapping("/{id}/star")
