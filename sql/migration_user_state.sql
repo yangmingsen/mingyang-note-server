@@ -4,7 +4,7 @@
 -- 注意：不要重跑 sql/mingyang_note.sql（会 DROP 现有表）。
 
 CREATE TABLE IF NOT EXISTS t_user_state (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键，与 t_user.id 一致（每用户一行）',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键，与 t_user.id 一致（每用户一行）',
     state_json  LONGTEXT     COMMENT '前端 UI 状态快照 JSON',
     create_time DATETIME     DEFAULT NULL,
     update_time DATETIME     DEFAULT NULL,

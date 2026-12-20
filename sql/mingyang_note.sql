@@ -21,7 +21,7 @@ DROP TABLE IF EXISTS t_user;
 
 -- 用户表
 CREATE TABLE t_user (
-    id              VARCHAR(64)  NOT NULL COMMENT '主键',
+    id              VARCHAR(36)  NOT NULL COMMENT '主键',
     username        VARCHAR(64)  NOT NULL COMMENT '用户名',
     password        VARCHAR(128) NOT NULL COMMENT 'salt$sha256(salt+password)',
     nickname        VARCHAR(64)  DEFAULT NULL COMMENT '昵称',
@@ -43,9 +43,9 @@ CREATE TABLE t_user (
 
 -- 文件夹表（目录树，parent_id = 0 表示根目录）
 CREATE TABLE t_folder (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键',
-    user_id     VARCHAR(64)  NOT NULL COMMENT '所属用户',
-    parent_id   VARCHAR(64)  NOT NULL DEFAULT '0' COMMENT '父文件夹ID，0为根',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键',
+    user_id     VARCHAR(36)  NOT NULL COMMENT '所属用户',
+    parent_id   VARCHAR(36)  NOT NULL DEFAULT '0' COMMENT '父文件夹ID，0为根',
     name        VARCHAR(128) NOT NULL COMMENT '文件夹名称',
     sort_order  INT          DEFAULT 0 COMMENT '排序',
     create_time DATETIME     DEFAULT NULL,
@@ -56,9 +56,9 @@ CREATE TABLE t_folder (
 
 -- 笔记表
 CREATE TABLE t_note (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键',
-    user_id     VARCHAR(64)  NOT NULL COMMENT '所属用户',
-    folder_id   VARCHAR(64)  NOT NULL DEFAULT '0' COMMENT '所在文件夹，0为根目录',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键',
+    user_id     VARCHAR(36)  NOT NULL COMMENT '所属用户',
+    folder_id   VARCHAR(36)  NOT NULL DEFAULT '0' COMMENT '所在文件夹，0为根目录',
     title       VARCHAR(255) DEFAULT '无标题笔记' COMMENT '标题',
     note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/file',
     content     LONGTEXT     COMMENT '富文本HTML或Markdown源码；file类型为空',
@@ -79,9 +79,9 @@ CREATE TABLE t_note (
 
 -- 笔记正文版本表：仅记录正文存于 t_note.content 的文本笔记（rich_text/markdown）
 CREATE TABLE t_note_version (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键',
-    note_id     VARCHAR(64)  NOT NULL COMMENT '笔记ID（t_note.id）',
-    user_id     VARCHAR(64)  NOT NULL COMMENT '所属用户',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键',
+    note_id     VARCHAR(36)  NOT NULL COMMENT '笔记ID（t_note.id）',
+    user_id     VARCHAR(36)  NOT NULL COMMENT '所属用户',
     version_no  INT          NOT NULL DEFAULT 1 COMMENT '该笔记内的版本号，自增',
     title       VARCHAR(255) DEFAULT NULL COMMENT '当时的标题',
     note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown',
@@ -96,7 +96,7 @@ CREATE TABLE t_note_version (
 
 -- 文件服务器资源记录表（所有经 storage-sdk 上传的文件都会登记）
 CREATE TABLE t_file_resource (
-    id            VARCHAR(64)  NOT NULL COMMENT '主键',
+    id            VARCHAR(36)  NOT NULL COMMENT '主键',
     file_id       VARCHAR(128) NOT NULL COMMENT '文件服务器fileId',
     stored_name   VARCHAR(255) DEFAULT NULL COMMENT '文件服务器存储文件名(UUID+扩展名)',
     original_name VARCHAR(255) DEFAULT NULL COMMENT '用户上传时的原始文件名',
@@ -107,9 +107,9 @@ CREATE TABLE t_file_resource (
     download_url  VARCHAR(512) DEFAULT NULL COMMENT '文件服务器下载地址',
     view_url      VARCHAR(512) DEFAULT NULL COMMENT '文件服务器预览地址',
     access_url    VARCHAR(255) DEFAULT NULL COMMENT '应用内访问地址 /api/files/{fileId}',
-    uploader_id   VARCHAR(64)  DEFAULT NULL COMMENT '上传用户ID',
+    uploader_id   VARCHAR(36)  DEFAULT NULL COMMENT '上传用户ID',
     biz_type      VARCHAR(32)  DEFAULT 'other' COMMENT 'avatar/background/note_file/editor_image/editor_attachment/markdown_image/other',
-    biz_id        VARCHAR(64)  DEFAULT NULL COMMENT '业务对象ID(用户ID/笔记ID等)',
+    biz_id        VARCHAR(36)  DEFAULT NULL COMMENT '业务对象ID(用户ID/笔记ID等)',
     status        TINYINT(1)   DEFAULT 1 COMMENT '1有效 0已删除',
     delete_time   DATETIME     DEFAULT NULL COMMENT '删除时间',
     create_time   DATETIME     DEFAULT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE t_file_resource (
 
 -- 用户 UI 状态快照表（每用户一行，与 t_user.id 一致）
 CREATE TABLE t_user_state (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键，与 t_user.id 一致（每用户一行）',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键，与 t_user.id 一致（每用户一行）',
     state_json  LONGTEXT     COMMENT '前端 UI 状态快照 JSON',
     create_time DATETIME     DEFAULT NULL,
     update_time DATETIME     DEFAULT NULL,
@@ -131,8 +131,8 @@ CREATE TABLE t_user_state (
 
 -- 标签表
 CREATE TABLE t_tag (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键',
-    user_id     VARCHAR(64)  NOT NULL COMMENT '所属用户',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键',
+    user_id     VARCHAR(36)  NOT NULL COMMENT '所属用户',
     name        VARCHAR(64)  NOT NULL COMMENT '标签名',
     create_time DATETIME     DEFAULT NULL,
     update_time DATETIME     DEFAULT NULL,
@@ -142,17 +142,17 @@ CREATE TABLE t_tag (
 
 -- 笔记-标签关联表
 CREATE TABLE t_note_tag (
-    note_id VARCHAR(64) NOT NULL,
-    tag_id  VARCHAR(64) NOT NULL,
+    note_id VARCHAR(36) NOT NULL,
+    tag_id  VARCHAR(36) NOT NULL,
     PRIMARY KEY (note_id, tag_id),
     KEY idx_tag (tag_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='笔记标签关联表';
 
 -- 分享表
 CREATE TABLE t_note_share (
-    id          VARCHAR(64) NOT NULL COMMENT '主键',
-    note_id     VARCHAR(64) NOT NULL COMMENT '笔记ID',
-    user_id     VARCHAR(64) NOT NULL COMMENT '分享人',
+    id          VARCHAR(36) NOT NULL COMMENT '主键',
+    note_id     VARCHAR(36) NOT NULL COMMENT '笔记ID',
+    user_id     VARCHAR(36) NOT NULL COMMENT '分享人',
     token       VARCHAR(64) NOT NULL COMMENT '分享令牌',
     expire_time DATETIME    DEFAULT NULL COMMENT '过期时间，NULL不过期',
     view_count  INT         DEFAULT 0 COMMENT '浏览次数',

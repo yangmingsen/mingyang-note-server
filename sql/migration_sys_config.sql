@@ -6,7 +6,7 @@
 -- 超过上限时前端不渲染预览、只给下载入口。
 
 CREATE TABLE IF NOT EXISTS t_sys_config (
-    id          VARCHAR(64)  NOT NULL COMMENT '主键',
+    id          VARCHAR(36)  NOT NULL COMMENT '主键',
     config_key  VARCHAR(128) NOT NULL COMMENT '参数键（点分命名，如 pdf.preview.max-size-mb）',
     config_value VARCHAR(512) DEFAULT NULL COMMENT '参数值（字符串，按业务自行解析）',
     config_desc VARCHAR(255) DEFAULT NULL COMMENT '参数说明',

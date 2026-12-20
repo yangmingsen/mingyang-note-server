@@ -1,6 +1,7 @@
 package top.yms.note.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -181,7 +182,8 @@ public class NoteServiceImpl implements NoteService {
             return create(req);
         }
 
-        String noteId = UUID.randomUUID().toString().replace("-", "");
+        // 用 MP 内置雪花算法生成 id（需先拿到 id 作为上传 bizId），与 @TableId 默认策略一致
+        String noteId = IdWorker.getIdStr();
         UploadResp resp = fileService.upload(file, MAX_FILE_BYTES, null, FileService.BIZ_NOTE_FILE, noteId);
         try {
             NoteEntity note = new NoteEntity();
