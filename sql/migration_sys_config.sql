@@ -1,7 +1,8 @@
 -- 迁移：系统参数表（key-value 配置），以后新增可调参数只 INSERT 一行，无需改代码/重新打包。
 -- 目前用途：
 --   1) PDF 在线预览最大文件大小（pdf.preview.max-size-mb）；
---   2) Office（docx/xlsx/xls/pptx）在线预览最大文件大小（office.preview.max-size-mb）。
+--   2) Office（docx/xlsx/xls/pptx）在线预览最大文件大小（office.preview.max-size-mb）；
+--   3) 笔记分享链接有效期（share.expire-days，默认 3 天）。
 -- 超过上限时前端不渲染预览、只给下载入口。
 
 CREATE TABLE IF NOT EXISTS t_sys_config (
@@ -26,3 +27,9 @@ INSERT INTO t_sys_config (id, config_key, config_value, config_desc, create_time
 SELECT REPLACE(UUID(), '-', ''), 'office.preview.max-size-mb', '50',
        'Office 在线预览最大文件大小（MB），超过则不支持预览', NOW(), NOW()
 WHERE NOT EXISTS (SELECT 1 FROM t_sys_config WHERE config_key = 'office.preview.max-size-mb');
+
+-- 分享链接有效期：3 天。每次生成/重新生成分享链接时按此值重置 expire_time，改库即时生效。
+INSERT INTO t_sys_config (id, config_key, config_value, config_desc, create_time, update_time)
+SELECT REPLACE(UUID(), '-', ''), 'share.expire-days', '3',
+       '笔记分享链接有效期（天），到期后匿名访问返回已过期', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM t_sys_config WHERE config_key = 'share.expire-days');

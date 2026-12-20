@@ -34,3 +34,7 @@ note:
   jwt:
     secret: mingyang-note-jwt-secret-key-2026-please-change-in-production
     expire-days: 30
+
+# 笔记分享：生成局域网分享链接时的前端端口（后端端口取 server.port；有效期取 t_sys_config 的 share.expire-days）
+share:
+  frontend-port: ${SHARE_FRONTEND_PORT:5173}
