@@ -13,6 +13,8 @@ import top.yms.note.service.SysConfigService;
 import top.yms.note.util.HostIPUtil;
 import top.yms.note.util.UserContext;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -70,15 +72,20 @@ public class ShareServiceImpl implements ShareService {
         if (share.getId() == null) shareMapper.insert(share);
         else shareMapper.updateById(share);
 
-        // 生成局域网可直接访问的分享链接：本机 IP + 前端端口 + /share/{noteId}?token=..&api=本机IP:后端端口
+        // 生成局域网可直接访问的分享链接：本机 IP + 前端端口 + /share/{noteId}?{密文}
+        // 把 token=..&api=.. 这段查询串整体做 base64url 编码（无 padding），
+        // 链接里不再明文暴露 token / api，前端分享页自行解码还原（见 shareCodec.js）。
         String ip = HostIPUtil.getLocalIP();
         String apiHost = ip + ":" + serverPort;
-        String shareUrl = String.format("http://%s:%d/share/%s?token=%s&api=%s",
-                ip, frontendPort, noteId, share.getToken(), apiHost);
+        String plainQuery = "token=" + share.getToken() + "&api=" + apiHost;
+        String encodedQuery = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(plainQuery.getBytes(StandardCharsets.UTF_8));
+        String shareUrl = String.format("http://%s:%d/share/%s?%s",
+                ip, frontendPort, noteId, encodedQuery);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("token", share.getToken());
-        result.put("url", "/share/" + noteId + "?token=" + share.getToken() + "&api=" + apiHost);
+        result.put("url", "/share/" + noteId + "?" + encodedQuery);
         result.put("shareUrl", shareUrl);
         result.put("apiHost", apiHost);
         result.put("expireDays", days);
