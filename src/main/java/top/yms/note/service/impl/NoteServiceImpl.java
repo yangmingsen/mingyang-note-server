@@ -32,6 +32,7 @@ public class NoteServiceImpl implements NoteService {
     private static final String TYPE_RICH_TEXT = "rich_text";
     private static final String TYPE_MARKDOWN = "markdown";
     private static final String TYPE_MINDMAP = "mindmap";
+    private static final String TYPE_WHITEBOARD = "whiteboard";
     private static final String TYPE_FILE = "file";
     private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
     private static final List<String> MARKDOWN_EXTENSIONS = List.of(".md", ".markdown", ".mdown", ".mkd");
@@ -447,7 +448,7 @@ public class NoteServiceImpl implements NoteService {
         if (noteType == null || noteType.isBlank()) return TYPE_RICH_TEXT;
         String type = noteType.trim().toLowerCase(Locale.ROOT);
         if (!TYPE_RICH_TEXT.equals(type) && !TYPE_MARKDOWN.equals(type)
-                && !TYPE_MINDMAP.equals(type) && !TYPE_FILE.equals(type)) {
+                && !TYPE_MINDMAP.equals(type) && !TYPE_WHITEBOARD.equals(type) && !TYPE_FILE.equals(type)) {
             throw new BusinessException("不支持的笔记类型：" + noteType);
         }
         return type;
@@ -474,8 +475,8 @@ public class NoteServiceImpl implements NoteService {
     private String generateSummary(String content, String noteType) {
         if (content == null || content.isBlank()) return "";
         String text;
-        if (TYPE_MINDMAP.equals(noteType)) {
-            // 脑图正文是 JSON，抽取前几个节点文本作为列表摘要，避免展示整段 JSON
+        if (TYPE_MINDMAP.equals(noteType) || TYPE_WHITEBOARD.equals(noteType)) {
+            // 脑图/白板正文是 JSON（脑图节点 text、白板 text 元素），抽取前几个文本作为列表摘要，避免展示整段 JSON
             var matcher = MM_TEXT.matcher(content);
             List<String> topics = new ArrayList<>();
             while (matcher.find() && topics.size() < 5) {

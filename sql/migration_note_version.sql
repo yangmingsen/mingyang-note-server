@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS t_note_version (
     user_id     VARCHAR(36)  NOT NULL COMMENT '所属用户',
     version_no  INT          NOT NULL DEFAULT 1 COMMENT '该笔记内的版本号，自增',
     title       VARCHAR(255) DEFAULT NULL COMMENT '当时的标题',
-    note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/mindmap',
+    note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/mindmap/whiteboard',
     content     LONGTEXT     COMMENT '当时的正文原文（富文本HTML或Markdown源码）',
     summary     VARCHAR(500) DEFAULT '' COMMENT '当时的摘要',
     create_time DATETIME     DEFAULT NULL,
