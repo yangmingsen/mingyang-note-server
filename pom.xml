@@ -22,6 +22,8 @@
         <lombok.version>1.18.46</lombok.version>
         <storage.sdk.version>1.0.2</storage.sdk.version>
         <tika.version>2.9.2</tika.version>
+        <!-- SmartChineseAnalyzer 官方最后版本为 8.11.4；整套 Lucene 对齐到 8.11.4，避免 API 不兼容 -->
+        <lucene.version>8.11.4</lucene.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -75,6 +77,23 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
             <version>${tika.version}</version>
+        </dependency>
+        <!-- 全局搜索：Lucene 核心 + 中文按字切分的标准分析器 + 查询解析 -->
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-core</artifactId>
+            <version>${lucene.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-analyzers-common</artifactId>
+            <version>${lucene.version}</version>
+        </dependency>
+        <!-- 中文智能分词：与 Lucene 8.11.4 同版本，基于词典 + HMM，比 StandardAnalyzer 按字切分更准确 -->
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-analyzers-smartcn</artifactId>
+            <version>${lucene.version}</version>
         </dependency>
     </dependencies>
 

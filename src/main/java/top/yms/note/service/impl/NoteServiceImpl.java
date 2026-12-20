@@ -15,6 +15,7 @@ import top.yms.note.mapper.*;
 import top.yms.note.service.FileService;
 import top.yms.note.service.NoteService;
 import top.yms.note.service.NoteVersionService;
+import top.yms.note.service.SearchService;
 import top.yms.note.util.UserContext;
 import top.yms.storage.entity.UploadResp;
 
@@ -53,10 +54,12 @@ public class NoteServiceImpl implements NoteService {
     private final NoteShareMapper noteShareMapper;
     private final FileService fileService;
     private final NoteVersionService noteVersionService;
+    private final SearchService searchService;
 
     public NoteServiceImpl(NoteMapper noteMapper, FolderMapper folderMapper, TagMapper tagMapper,
                            NoteTagMapper noteTagMapper, NoteShareMapper noteShareMapper,
-                           FileService fileService, NoteVersionService noteVersionService) {
+                           FileService fileService, NoteVersionService noteVersionService,
+                           SearchService searchService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.tagMapper = tagMapper;
@@ -64,6 +67,7 @@ public class NoteServiceImpl implements NoteService {
         this.noteShareMapper = noteShareMapper;
         this.fileService = fileService;
         this.noteVersionService = noteVersionService;
+        this.searchService = searchService;
     }
 
     @Override
@@ -155,6 +159,7 @@ public class NoteServiceImpl implements NoteService {
         noteMapper.insert(note);
         // 初始版本：与页面新建/Markdown 上传对齐，后续每次正文变化再新增版本
         noteVersionService.record(note);
+        searchService.indexNote(note);
         if (req.getTagIds() != null) {
             setTags(note.getId(), req.getTagIds());
         }
@@ -207,6 +212,7 @@ public class NoteServiceImpl implements NoteService {
             note.setStarred(0);
             note.setIsDeleted(0);
             noteMapper.insert(note);
+            searchService.indexNote(note);
             return get(note.getId());
         } catch (RuntimeException e) {
             try { fileService.delete(resp.getFileId()); } catch (Exception ignored) { }
@@ -309,6 +315,7 @@ public class NoteServiceImpl implements NoteService {
         noteMapper.updateById(note);
         // 正文存 MySQL 的笔记每次保存新增一条版本；服务内部会跳过正文未变化的保存及 file 类型
         noteVersionService.record(note);
+        searchService.indexNote(note);
         if (req.getTagIds() != null) {
             setTags(id, req.getTagIds());
         }
@@ -324,6 +331,7 @@ public class NoteServiceImpl implements NoteService {
         note.setIsDeleted(1);
         note.setDeleteTime(new Date());
         noteMapper.updateById(note);
+        searchService.deleteNote(id);
     }
 
     @Override
@@ -332,6 +340,7 @@ public class NoteServiceImpl implements NoteService {
         note.setIsDeleted(0);
         note.setDeleteTime(null);
         noteMapper.updateById(note);
+        searchService.indexNote(note);
     }
 
     @Override
@@ -345,6 +354,7 @@ public class NoteServiceImpl implements NoteService {
                 .eq(NoteShareEntity::getUserId, userId));
         noteVersionService.deleteByNoteId(id);
         noteMapper.deleteById(id);
+        searchService.deleteNote(id);
         // 文件类型笔记彻底删除时，同步清理文件服务器上的二进制文件
         if (TYPE_FILE.equals(note.getNoteType()) && note.getFileId() != null && !note.getFileId().isBlank()) {
             fileService.delete(note.getFileId());
