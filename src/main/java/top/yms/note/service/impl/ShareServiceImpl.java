@@ -109,7 +109,7 @@ public class ShareServiceImpl implements ShareService {
     private boolean isShareable(NoteEntity note) {
         String type = note.getNoteType();
         if (type == null) type = "rich_text";
-        if ("rich_text".equals(type) || "markdown".equals(type)) return true;
+        if ("rich_text".equals(type) || "markdown".equals(type) || "mindmap".equals(type)) return true;
         if (!"file".equals(type)) return false;
         String name = note.getFileName() != null ? note.getFileName() : note.getTitle();
         String ext = "";

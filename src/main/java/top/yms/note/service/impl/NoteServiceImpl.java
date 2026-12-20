@@ -31,6 +31,7 @@ public class NoteServiceImpl implements NoteService {
 
     private static final String TYPE_RICH_TEXT = "rich_text";
     private static final String TYPE_MARKDOWN = "markdown";
+    private static final String TYPE_MINDMAP = "mindmap";
     private static final String TYPE_FILE = "file";
     private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
     private static final List<String> MARKDOWN_EXTENSIONS = List.of(".md", ".markdown", ".mdown", ".mkd");
@@ -39,6 +40,7 @@ public class NoteServiceImpl implements NoteService {
     private static final Pattern MD_QUOTE = Pattern.compile("(?m)^\\s*>\\s+\\S");
     private static final Pattern MD_LINK = Pattern.compile("\\[[^\\]]+\\]\\([^)]+\\)");
     private static final Pattern MD_EMPHASIS = Pattern.compile("\\*\\*[^*]+\\*\\*|__[^_]+__");
+    private static final Pattern MM_TEXT = Pattern.compile("\"text\"\\s*:\\s*\"([^\"]*)\"");
 
     private final NoteMapper noteMapper;
     private final FolderMapper folderMapper;
@@ -444,7 +446,8 @@ public class NoteServiceImpl implements NoteService {
     private String normalizeType(String noteType) {
         if (noteType == null || noteType.isBlank()) return TYPE_RICH_TEXT;
         String type = noteType.trim().toLowerCase(Locale.ROOT);
-        if (!TYPE_RICH_TEXT.equals(type) && !TYPE_MARKDOWN.equals(type) && !TYPE_FILE.equals(type)) {
+        if (!TYPE_RICH_TEXT.equals(type) && !TYPE_MARKDOWN.equals(type)
+                && !TYPE_MINDMAP.equals(type) && !TYPE_FILE.equals(type)) {
             throw new BusinessException("不支持的笔记类型：" + noteType);
         }
         return type;
@@ -471,6 +474,16 @@ public class NoteServiceImpl implements NoteService {
     private String generateSummary(String content, String noteType) {
         if (content == null || content.isBlank()) return "";
         String text;
+        if (TYPE_MINDMAP.equals(noteType)) {
+            // 脑图正文是 JSON，抽取前几个节点文本作为列表摘要，避免展示整段 JSON
+            var matcher = MM_TEXT.matcher(content);
+            List<String> topics = new ArrayList<>();
+            while (matcher.find() && topics.size() < 5) {
+                String topic = matcher.group(1).trim();
+                if (!topic.isEmpty()) topics.add(topic);
+            }
+            return String.join(" · ", topics);
+        }
         if (TYPE_MARKDOWN.equals(noteType)) {
             text = content.replaceAll("```[\\s\\S]*?```", " ")
                     .replaceAll("!?\\[([^]]*)\\]\\([^)]*\\)", "$1")

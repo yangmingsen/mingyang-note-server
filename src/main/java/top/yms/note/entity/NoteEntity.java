@@ -15,9 +15,9 @@ public class NoteEntity extends BaseEntity {
     private String userId;
     private String folderId;
     private String title;
-    /** 笔记类型：rich_text(富文本,正文存MySQL) / markdown(Markdown源码存MySQL) / file(文件存文件服务器) */
+    /** 笔记类型：rich_text(富文本) / markdown(Markdown源码) / mindmap(脑图JSON) / file(文件存文件服务器) */
     private String noteType;
-    /** 富文本HTML或Markdown源码；file 类型该字段为空 */
+    /** 富文本HTML、Markdown源码或脑图JSON；file 类型该字段为空 */
     private String content;
     /** 文件类型笔记：文件服务器 fileId */
     private String fileId;
