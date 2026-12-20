@@ -33,6 +33,7 @@ public class NoteServiceImpl implements NoteService {
     private static final String TYPE_MARKDOWN = "markdown";
     private static final String TYPE_MINDMAP = "mindmap";
     private static final String TYPE_WHITEBOARD = "whiteboard";
+    private static final String TYPE_SHEET = "sheet";
     private static final String TYPE_FILE = "file";
     private static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
     private static final List<String> MARKDOWN_EXTENSIONS = List.of(".md", ".markdown", ".mdown", ".mkd");
@@ -42,6 +43,8 @@ public class NoteServiceImpl implements NoteService {
     private static final Pattern MD_LINK = Pattern.compile("\\[[^\\]]+\\]\\([^)]+\\)");
     private static final Pattern MD_EMPHASIS = Pattern.compile("\\*\\*[^*]+\\*\\*|__[^_]+__");
     private static final Pattern MM_TEXT = Pattern.compile("\"text\"\\s*:\\s*\"([^\"]*)\"");
+    // Univer 工作簿 JSON 的单元格值形如 "v":"文本" 或 "v":123
+    private static final Pattern SHEET_CELL_TEXT = Pattern.compile("\"v\"\\s*:\\s*\"([^\"]*)\"");
 
     private final NoteMapper noteMapper;
     private final FolderMapper folderMapper;
@@ -448,7 +451,8 @@ public class NoteServiceImpl implements NoteService {
         if (noteType == null || noteType.isBlank()) return TYPE_RICH_TEXT;
         String type = noteType.trim().toLowerCase(Locale.ROOT);
         if (!TYPE_RICH_TEXT.equals(type) && !TYPE_MARKDOWN.equals(type)
-                && !TYPE_MINDMAP.equals(type) && !TYPE_WHITEBOARD.equals(type) && !TYPE_FILE.equals(type)) {
+                && !TYPE_MINDMAP.equals(type) && !TYPE_WHITEBOARD.equals(type)
+                && !TYPE_SHEET.equals(type) && !TYPE_FILE.equals(type)) {
             throw new BusinessException("不支持的笔记类型：" + noteType);
         }
         return type;
@@ -484,6 +488,16 @@ public class NoteServiceImpl implements NoteService {
                 if (!topic.isEmpty()) topics.add(topic);
             }
             return String.join(" · ", topics);
+        }
+        if (TYPE_SHEET.equals(noteType)) {
+            // 表格正文是 Univer 工作簿 JSON，抽取前几个单元格文本作为列表摘要
+            var matcher = SHEET_CELL_TEXT.matcher(content);
+            List<String> values = new ArrayList<>();
+            while (matcher.find() && values.size() < 5) {
+                String value = matcher.group(1).trim();
+                if (!value.isEmpty()) values.add(value);
+            }
+            return String.join(" · ", values);
         }
         if (TYPE_MARKDOWN.equals(noteType)) {
             text = content.replaceAll("```[\\s\\S]*?```", " ")

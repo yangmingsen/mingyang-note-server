@@ -10,7 +10,7 @@ public final class NoteDTO {
     @Data
     public static class SaveRequest {
         private String title;
-        /** rich_text / markdown / mindmap / whiteboard / file，不传默认 rich_text */
+        /** rich_text / markdown / mindmap / whiteboard / sheet / file，不传默认 rich_text */
         private String noteType;
         private String content;
         private String summary;

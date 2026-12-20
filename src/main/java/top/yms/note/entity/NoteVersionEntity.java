@@ -13,7 +13,7 @@ public class NoteVersionEntity extends BaseEntity {
     private String userId;
     private Integer versionNo;
     private String title;
-    /** rich_text / markdown / mindmap / whiteboard；file 类型不产生版本 */
+    /** rich_text / markdown / mindmap / whiteboard / sheet；file 类型不产生版本 */
     private String noteType;
     private String content;
     private String summary;

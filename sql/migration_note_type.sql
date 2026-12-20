@@ -4,7 +4,7 @@
 -- 注意：不要重跑 sql/mingyang_note.sql（会 DROP 现有表）。
 
 ALTER TABLE t_note
-    ADD COLUMN note_type VARCHAR(16) NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/mindmap/whiteboard/file' AFTER title,
+    ADD COLUMN note_type VARCHAR(16) NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/mindmap/whiteboard/sheet/file' AFTER title,
     ADD COLUMN file_id   VARCHAR(128) DEFAULT NULL COMMENT 'file类型：文件服务器fileId' AFTER content,
     ADD COLUMN file_name VARCHAR(255) DEFAULT NULL COMMENT 'file类型：原始文件名' AFTER file_id,
     ADD COLUMN file_size BIGINT DEFAULT 0 COMMENT 'file类型：文件字节数' AFTER file_name,
