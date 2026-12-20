@@ -48,6 +48,8 @@ CREATE TABLE t_folder (
     parent_id   VARCHAR(36)  NOT NULL DEFAULT '0' COMMENT '父文件夹ID，0为根',
     name        VARCHAR(128) NOT NULL COMMENT '文件夹名称',
     sort_order  INT          DEFAULT 0 COMMENT '排序',
+    is_locked   TINYINT(1)   DEFAULT 0 COMMENT '是否设置阅读密码',
+    password_hash VARCHAR(128) DEFAULT NULL COMMENT '阅读密码哈希(pbkdf2)',
     create_time DATETIME     DEFAULT NULL,
     update_time DATETIME     DEFAULT NULL,
     PRIMARY KEY (id),
@@ -66,7 +68,9 @@ CREATE TABLE t_note (
     file_name   VARCHAR(255) DEFAULT NULL COMMENT 'file类型：原始文件名',
     file_size   BIGINT       DEFAULT 0 COMMENT 'file类型：文件字节数',
     file_type   VARCHAR(128) DEFAULT NULL COMMENT 'file类型：Content-Type',
-    summary     VARCHAR(500) DEFAULT '' COMMENT '摘要',
+    summary     VARCHAR(4096) DEFAULT '' COMMENT '摘要（加密笔记存AES密文，故需预留膨胀空间）',
+    is_locked   TINYINT(1)   DEFAULT 0 COMMENT '是否设置阅读密码',
+    password_hash VARCHAR(128) DEFAULT NULL COMMENT '阅读密码哈希(pbkdf2)',
     starred     TINYINT(1)   DEFAULT 0 COMMENT '是否加星',
     is_deleted  TINYINT(1)   DEFAULT 0 COMMENT '是否在回收站',
     delete_time DATETIME     DEFAULT NULL COMMENT '移入回收站时间',
@@ -86,7 +90,7 @@ CREATE TABLE t_note_version (
     title       VARCHAR(255) DEFAULT NULL COMMENT '当时的标题',
     note_type   VARCHAR(16)  NOT NULL DEFAULT 'rich_text' COMMENT 'rich_text/markdown/mindmap/whiteboard/sheet',
     content     LONGTEXT     COMMENT '当时的正文原文',
-    summary     VARCHAR(500) DEFAULT '' COMMENT '当时的摘要',
+    summary     VARCHAR(4096) DEFAULT '' COMMENT '当时的摘要（加密笔记存AES密文，故需预留膨胀空间）',
     create_time DATETIME     DEFAULT NULL,
     update_time DATETIME     DEFAULT NULL,
     PRIMARY KEY (id),
@@ -162,6 +166,50 @@ CREATE TABLE t_note_share (
     UNIQUE KEY uk_token (token),
     KEY idx_note (note_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='笔记分享表';
+
+-- 用户笔记 AES 密钥（明文密钥经应用主密钥加密后保存）
+CREATE TABLE t_user_crypto_key (
+    user_id     VARCHAR(36) NOT NULL COMMENT '用户ID',
+    key_cipher  VARCHAR(512) NOT NULL COMMENT '用户AES密钥密文',
+    key_check   VARCHAR(128) NOT NULL COMMENT '用户AES密钥校验值',
+    create_time DATETIME DEFAULT NULL,
+    update_time DATETIME DEFAULT NULL,
+    PRIMARY KEY (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户笔记加密密钥表';
+
+-- 阅读密码临时解锁token（只存哈希）
+CREATE TABLE t_unlock_token (
+    id          VARCHAR(36) NOT NULL COMMENT '主键',
+    user_id     VARCHAR(36) NOT NULL COMMENT '用户ID',
+    target_type VARCHAR(16) NOT NULL COMMENT 'note/folder',
+    target_id   VARCHAR(36) NOT NULL COMMENT '笔记ID或文件夹ID',
+    token_hash  VARCHAR(128) NOT NULL COMMENT 'token哈希',
+    expires_at  DATETIME NOT NULL COMMENT '过期时间',
+    revoked     TINYINT(1) DEFAULT 0 COMMENT '是否已撤销',
+    create_time DATETIME DEFAULT NULL,
+    update_time DATETIME DEFAULT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_unlock_token_hash (token_hash),
+    KEY idx_unlock_token_user (user_id, target_type, target_id),
+    KEY idx_unlock_token_expire (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='临时解锁token表';
+
+-- 阅读密码认证/访问日志
+CREATE TABLE t_access_log (
+    id          VARCHAR(36) NOT NULL COMMENT '主键',
+    user_id     VARCHAR(36) DEFAULT NULL COMMENT '用户ID',
+    action      VARCHAR(32) NOT NULL COMMENT '动作',
+    target_type VARCHAR(16) DEFAULT NULL COMMENT 'note/folder/key',
+    target_id   VARCHAR(36) DEFAULT NULL COMMENT '目标ID',
+    success     TINYINT(1) DEFAULT 0 COMMENT '是否成功',
+    ip          VARCHAR(64) DEFAULT NULL,
+    user_agent  VARCHAR(255) DEFAULT NULL,
+    detail      VARCHAR(255) DEFAULT NULL,
+    create_time DATETIME DEFAULT NULL,
+    PRIMARY KEY (id),
+    KEY idx_access_log_user (user_id, create_time),
+    KEY idx_access_log_target (target_type, target_id, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='阅读密码认证日志表';
 
 -- ========================= 示例数据 =========================
 INSERT INTO t_user (id, username, password, nickname, layout_mode, status, create_time, update_time) VALUES

@@ -34,6 +34,13 @@ note:
   jwt:
     secret: mingyang-note-jwt-secret-key-2026-please-change-in-production
     expire-days: 30
+  crypto:
+    # 应用主密钥：用于加密保存“用户笔记 AES 密钥”，不是用户输入的那把密钥。
+    # 生产环境务必通过环境变量 NOTE_CRYPTO_MASTER_KEY 覆盖，且不要写进代码库。
+    master-key: ${NOTE_CRYPTO_MASTER_KEY:mingyang-note-dev-master-key-please-change}
+  unlock:
+    # 阅读密码认证成功后签发的临时 token 有效期（分钟）
+    token-minutes: ${NOTE_UNLOCK_TOKEN_MINUTES:30}
 
 # 笔记分享：生成局域网分享链接时的前端端口（后端端口取 server.port；有效期取 t_sys_config 的 share.expire-days）
 share:

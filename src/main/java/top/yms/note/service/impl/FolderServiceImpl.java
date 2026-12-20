@@ -10,6 +10,7 @@ import top.yms.note.entity.NoteEntity;
 import top.yms.note.mapper.FolderMapper;
 import top.yms.note.mapper.NoteMapper;
 import top.yms.note.service.FolderService;
+import top.yms.note.service.SearchService;
 import top.yms.note.util.UserContext;
 
 import java.util.*;
@@ -20,10 +21,12 @@ public class FolderServiceImpl implements FolderService {
 
     private final FolderMapper folderMapper;
     private final NoteMapper noteMapper;
+    private final SearchService searchService;
 
-    public FolderServiceImpl(FolderMapper folderMapper, NoteMapper noteMapper) {
+    public FolderServiceImpl(FolderMapper folderMapper, NoteMapper noteMapper, SearchService searchService) {
         this.folderMapper = folderMapper;
         this.noteMapper = noteMapper;
+        this.searchService = searchService;
     }
 
     @Override
@@ -88,6 +91,7 @@ public class FolderServiceImpl implements FolderService {
     public FolderEntity update(String id, FolderDTO.SaveRequest req) {
         String userId = UserContext.getUserId();
         FolderEntity folder = ownedFolder(id, userId);
+        boolean parentChanged = false;
         if (req.getName() != null && !req.getName().isBlank()) {
             folder.setName(req.getName().trim());
         }
@@ -104,12 +108,17 @@ public class FolderServiceImpl implements FolderService {
                     throw new BusinessException("不能将文件夹移动到自己的子文件夹下");
                 }
             }
+            parentChanged = !Objects.equals(folder.getParentId(), parentId);
             folder.setParentId(parentId);
         }
         if (req.getSortOrder() != null) {
             folder.setSortOrder(req.getSortOrder());
         }
         folderMapper.updateById(folder);
+        // 目录移动会改变继承的加密状态，重新评估该目录及所有后代笔记的索引
+        if (parentChanged) {
+            searchService.reindexFolderTree(userId, id);
+        }
         return folder;
     }
 

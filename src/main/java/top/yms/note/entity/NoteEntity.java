@@ -2,6 +2,7 @@ package top.yms.note.entity;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -28,6 +29,11 @@ public class NoteEntity extends BaseEntity {
     /** 文件类型笔记：Content-Type */
     private String fileType;
     private String summary;
+    /** 是否设置阅读密码：0否 1是 */
+    private Integer isLocked;
+    /** 阅读密码哈希，绝不返回给前端 */
+    @JsonIgnore
+    private String passwordHash;
     private Integer starred;
     private Integer isDeleted;
     private Date deleteTime;
@@ -37,4 +43,8 @@ public class NoteEntity extends BaseEntity {
 
     @TableField(exist = false)
     private Boolean shared;
+
+    /** 是否因自身或祖先目录加密而处于锁定状态（仅用于前端展示） */
+    @TableField(exist = false)
+    private Boolean locked;
 }

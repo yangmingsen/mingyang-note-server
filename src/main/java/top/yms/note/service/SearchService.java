@@ -17,6 +17,9 @@ public interface SearchService {
     /** 从数据库重建全部未删除笔记索引，返回成功索引篇数。 */
     int rebuildAll();
 
+    /** 重新评估某目录及其子目录下所有笔记的索引状态（目录密码变更/目录移动后调用）。 */
+    void reindexFolderTree(String userId, String folderId);
+
     /** 索引为空且配置允许时，启动时自动重建。 */
     void rebuildIfEmpty();
 

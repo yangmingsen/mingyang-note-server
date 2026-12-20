@@ -7,6 +7,7 @@ import top.yms.note.common.BusinessException;
 import top.yms.note.entity.NoteEntity;
 import top.yms.note.entity.NoteVersionEntity;
 import top.yms.note.mapper.NoteVersionMapper;
+import top.yms.note.service.CryptoKeyService;
 import top.yms.note.service.NoteVersionService;
 
 import java.util.List;
@@ -19,9 +20,11 @@ public class NoteVersionServiceImpl implements NoteVersionService {
     private static final int MAX_VERSIONS_PER_NOTE = 100;
 
     private final NoteVersionMapper noteVersionMapper;
+    private final CryptoKeyService cryptoKeyService;
 
-    public NoteVersionServiceImpl(NoteVersionMapper noteVersionMapper) {
+    public NoteVersionServiceImpl(NoteVersionMapper noteVersionMapper, CryptoKeyService cryptoKeyService) {
         this.noteVersionMapper = noteVersionMapper;
+        this.cryptoKeyService = cryptoKeyService;
     }
 
     @Override
@@ -82,6 +85,7 @@ public class NoteVersionServiceImpl implements NoteVersionService {
                 .eq(NoteVersionEntity::getId, versionId)
                 .eq(NoteVersionEntity::getNoteId, noteId));
         if (version == null) throw new BusinessException(404, "版本不存在");
+        cryptoKeyService.decryptVersion(version);
         return version;
     }
 

@@ -29,7 +29,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import top.yms.note.dto.SearchResultVO;
+import top.yms.note.entity.FolderEntity;
 import top.yms.note.entity.NoteEntity;
+import top.yms.note.mapper.FolderMapper;
 import top.yms.note.mapper.NoteMapper;
 import top.yms.note.service.NoteTextExtractor;
 import top.yms.note.service.SearchService;
@@ -42,13 +44,19 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Lucene 全局搜索实现。
@@ -71,22 +79,27 @@ public class LuceneSearchServiceImpl implements SearchService {
 
     private final SysConfigService sysConfigService;
     private final NoteMapper noteMapper;
+    private final FolderMapper folderMapper;
     private final NoteTextExtractor noteTextExtractor;
 
     public LuceneSearchServiceImpl(SysConfigService sysConfigService, NoteMapper noteMapper,
-                                   NoteTextExtractor noteTextExtractor) {
+                                   FolderMapper folderMapper, NoteTextExtractor noteTextExtractor) {
         this.sysConfigService = sysConfigService;
         this.noteMapper = noteMapper;
+        this.folderMapper = folderMapper;
         this.noteTextExtractor = noteTextExtractor;
     }
 
     @Override
     public void indexNote(NoteEntity note) {
         if (!enabled() || note == null || note.getId() == null) return;
+        // 加密笔记、以及加密目录（含所有子目录）下的笔记不入索引；已存在的旧索引一并清除
+        boolean needRemove = (note.getIsDeleted() != null && note.getIsDeleted() == 1)
+                || isLockedByTree(note);
         try (Directory directory = FSDirectory.open(indexPath());
              Analyzer analyzer = new SmartChineseAnalyzer();
              IndexWriter writer = new IndexWriter(directory, new IndexWriterConfig(analyzer))) {
-            if (note.getIsDeleted() != null && note.getIsDeleted() == 1) {
+            if (needRemove) {
                 writer.deleteDocuments(new Term(FIELD_NOTE_ID, note.getId()));
             } else {
                 writer.updateDocument(new Term(FIELD_NOTE_ID, note.getId()), buildDocument(note));
@@ -119,8 +132,15 @@ public class LuceneSearchServiceImpl implements SearchService {
             writer.deleteAll();
             List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
                     .eq(NoteEntity::getIsDeleted, 0));
+            // 一次读出当前用户的目录树，避免逐篇查询数据库
+            Map<String, Map<String, FolderEntity>> folderMapsByUser = new HashMap<>();
+            int skipped = 0;
             for (NoteEntity note : notes) {
                 try {
+                    if (isLockedByTree(note, folderMapsByUser)) {
+                        skipped++;
+                        continue;
+                    }
                     writer.updateDocument(new Term(FIELD_NOTE_ID, note.getId()), buildDocument(note));
                     count++;
                 } catch (Exception e) {
@@ -128,11 +148,38 @@ public class LuceneSearchServiceImpl implements SearchService {
                 }
             }
             writer.commit();
-            log.info("Lucene 索引重建完成，成功 {} / {} 篇", count, notes.size());
+            log.info("Lucene 索引重建完成，成功 {} / {} 篇，加密跳过 {} 篇", count, notes.size(), skipped);
         } catch (Exception e) {
             log.error("重建 Lucene 索引失败", e);
         }
         return count;
+    }
+
+    @Override
+    public void reindexFolderTree(String userId, String folderId) {
+        if (!enabled() || userId == null || userId.isBlank() || folderId == null || folderId.isBlank()) return;
+        Set<String> folderIds = collectFolderAndDescendants(userId, folderId);
+        List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
+                .eq(NoteEntity::getUserId, userId)
+                .in(NoteEntity::getFolderId, folderIds));
+        Map<String, Map<String, FolderEntity>> folderMapsByUser = new HashMap<>();
+        try (Directory directory = FSDirectory.open(indexPath());
+             Analyzer analyzer = new SmartChineseAnalyzer();
+             IndexWriter writer = new IndexWriter(directory, new IndexWriterConfig(analyzer))) {
+            for (NoteEntity note : notes) {
+                boolean needRemove = (note.getIsDeleted() != null && note.getIsDeleted() == 1)
+                        || isLockedByTree(note, folderMapsByUser);
+                if (needRemove) {
+                    writer.deleteDocuments(new Term(FIELD_NOTE_ID, note.getId()));
+                } else {
+                    // 目录锁定时正文未被加密，这里读到的就是明文，可以直接入索引
+                    writer.updateDocument(new Term(FIELD_NOTE_ID, note.getId()), buildDocument(note));
+                }
+            }
+            writer.commit();
+        } catch (Exception e) {
+            log.warn("重建目录索引失败，忽略：folderId={}", folderId, e);
+        }
     }
 
     @Override
@@ -157,6 +204,8 @@ public class LuceneSearchServiceImpl implements SearchService {
         if (userId == null || userId.isBlank()) return Collections.emptyList();
 
         int size = Math.max(1, Math.min(limit, intConfig("lucene.max-results", 50)));
+        // 兜底：加密笔记、加密目录（含子目录）下的笔记即使仍留在旧索引里，也不能在全局搜索中泄露标题/片段
+        Set<String> lockedNoteIds = hiddenNoteIds(userId);
         try (Directory directory = FSDirectory.open(indexPath());
              Analyzer analyzer = new SmartChineseAnalyzer()) {
             if (!DirectoryReader.indexExists(directory)) return Collections.emptyList();
@@ -170,7 +219,9 @@ public class LuceneSearchServiceImpl implements SearchService {
                 TopDocs topDocs = searcher.search(query, size);
                 List<SearchResultVO> results = new ArrayList<>();
                 for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-                    results.add(toVO(searcher.doc(scoreDoc.doc), keyword.trim(), scoreDoc.score));
+                    Document doc = searcher.doc(scoreDoc.doc);
+                    if (lockedNoteIds.contains(doc.get(FIELD_NOTE_ID))) continue;
+                    results.add(toVO(doc, keyword.trim(), scoreDoc.score));
                 }
                 return results;
             }
@@ -178,6 +229,88 @@ public class LuceneSearchServiceImpl implements SearchService {
             log.warn("Lucene 搜索失败", e);
             return Collections.emptyList();
         }
+    }
+
+    /**
+     * 判断笔记是否加密：自身设置阅读密码，或所在目录（含任意祖先目录）设置阅读密码。
+     */
+    private boolean isLockedByTree(NoteEntity note) {
+        if (note == null) return false;
+        if (note.getIsLocked() != null && note.getIsLocked() == 1) return true;
+        String userId = note.getUserId();
+        String folderId = note.getFolderId();
+        if (userId == null || userId.isBlank() || folderId == null || folderId.isBlank() || "0".equals(folderId)) {
+            return false;
+        }
+        List<FolderEntity> folders = folderMapper.selectList(new LambdaQueryWrapper<FolderEntity>()
+                .eq(FolderEntity::getUserId, userId));
+        Map<String, FolderEntity> map = new HashMap<>();
+        for (FolderEntity f : folders) map.put(f.getId(), f);
+        return hasLockedAncestor(folderId, map);
+    }
+
+    /** 带缓存版本，供全量重建/目录重建使用。 */
+    private boolean isLockedByTree(NoteEntity note, Map<String, Map<String, FolderEntity>> cache) {
+        if (note == null) return false;
+        if (note.getIsLocked() != null && note.getIsLocked() == 1) return true;
+        String userId = note.getUserId();
+        String folderId = note.getFolderId();
+        if (userId == null || userId.isBlank() || folderId == null || folderId.isBlank() || "0".equals(folderId)) {
+            return false;
+        }
+        Map<String, FolderEntity> map = cache.computeIfAbsent(userId, this::folderMap);
+        return hasLockedAncestor(folderId, map);
+    }
+
+    private boolean hasLockedAncestor(String folderId, Map<String, FolderEntity> map) {
+        Set<String> seen = new HashSet<>();
+        String cur = folderId;
+        while (cur != null && !"0".equals(cur) && seen.add(cur)) {
+            FolderEntity f = map.get(cur);
+            if (f == null) break;
+            if (f.getIsLocked() != null && f.getIsLocked() == 1) return true;
+            cur = f.getParentId();
+        }
+        return false;
+    }
+
+    private Map<String, FolderEntity> folderMap(String userId) {
+        List<FolderEntity> folders = folderMapper.selectList(new LambdaQueryWrapper<FolderEntity>()
+                .eq(FolderEntity::getUserId, userId));
+        Map<String, FolderEntity> map = new HashMap<>();
+        for (FolderEntity f : folders) map.put(f.getId(), f);
+        return map;
+    }
+
+    /** 目录自身 + 所有后代目录 ID。 */
+    private Set<String> collectFolderAndDescendants(String userId, String rootId) {
+        List<FolderEntity> folders = folderMapper.selectList(new LambdaQueryWrapper<FolderEntity>()
+                .eq(FolderEntity::getUserId, userId));
+        Map<String, List<String>> children = new HashMap<>();
+        for (FolderEntity f : folders) {
+            children.computeIfAbsent(f.getParentId(), k -> new ArrayList<>()).add(f.getId());
+        }
+        Set<String> result = new LinkedHashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(rootId);
+        while (!queue.isEmpty()) {
+            String cur = queue.poll();
+            if (!result.add(cur)) continue;
+            for (String child : children.getOrDefault(cur, Collections.emptyList())) queue.add(child);
+        }
+        return result;
+    }
+
+    /** 当前用户所有不应出现在搜索结果中的笔记 ID：自身加密 + 加密目录树下的笔记。 */
+    private Set<String> hiddenNoteIds(String userId) {
+        Set<String> result = new HashSet<>();
+        List<NoteEntity> notes = noteMapper.selectList(new LambdaQueryWrapper<NoteEntity>()
+                .eq(NoteEntity::getUserId, userId));
+        Map<String, Map<String, FolderEntity>> cache = new HashMap<>();
+        for (NoteEntity note : notes) {
+            if (isLockedByTree(note, cache)) result.add(note.getId());
+        }
+        return result;
     }
 
     private Document buildDocument(NoteEntity note) {

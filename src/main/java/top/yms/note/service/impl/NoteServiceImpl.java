@@ -12,7 +12,9 @@ import top.yms.note.entity.NoteEntity;
 import top.yms.note.entity.NoteShareEntity;
 import top.yms.note.entity.NoteTagEntity;
 import top.yms.note.mapper.*;
+import top.yms.note.service.CryptoKeyService;
 import top.yms.note.service.FileService;
+import top.yms.note.service.NoteAccessService;
 import top.yms.note.service.NoteService;
 import top.yms.note.service.NoteVersionService;
 import top.yms.note.service.SearchService;
@@ -55,11 +57,14 @@ public class NoteServiceImpl implements NoteService {
     private final FileService fileService;
     private final NoteVersionService noteVersionService;
     private final SearchService searchService;
+    private final CryptoKeyService cryptoKeyService;
+    private final NoteAccessService noteAccessService;
 
     public NoteServiceImpl(NoteMapper noteMapper, FolderMapper folderMapper, TagMapper tagMapper,
                            NoteTagMapper noteTagMapper, NoteShareMapper noteShareMapper,
                            FileService fileService, NoteVersionService noteVersionService,
-                           SearchService searchService) {
+                           SearchService searchService, CryptoKeyService cryptoKeyService,
+                           NoteAccessService noteAccessService) {
         this.noteMapper = noteMapper;
         this.folderMapper = folderMapper;
         this.tagMapper = tagMapper;
@@ -68,6 +73,8 @@ public class NoteServiceImpl implements NoteService {
         this.fileService = fileService;
         this.noteVersionService = noteVersionService;
         this.searchService = searchService;
+        this.cryptoKeyService = cryptoKeyService;
+        this.noteAccessService = noteAccessService;
     }
 
     @Override
@@ -82,6 +89,7 @@ public class NoteServiceImpl implements NoteService {
             q.eq(NoteEntity::getStarred, 1);
         } else if (!trash && !"tag".equals(view) && !"shared".equals(view)
                 && folderId != null && !folderId.isBlank()) {
+            noteAccessService.requireUnlockForFolder(folderId);
             List<String> folderIds = descendantFolderIds(userId, folderId);
             q.in(NoteEntity::getFolderId, folderIds);
         }
@@ -118,6 +126,9 @@ public class NoteServiceImpl implements NoteService {
         List<NoteEntity> notes = noteMapper.selectList(q);
         for (NoteEntity note : notes) {
             note.setContent(null); // 列表只返回摘要
+            boolean locked = noteAccessService.isNoteLockedByTree(note);
+            note.setLocked(locked);
+            if (locked) note.setSummary(null); // 锁定笔记不在列表泄露摘要
         }
         fillExtraInfo(userId, notes);
         return notes;
@@ -127,6 +138,9 @@ public class NoteServiceImpl implements NoteService {
     public NoteEntity get(String id) {
         String userId = UserContext.getUserId();
         NoteEntity note = ownedNote(id, userId);
+        noteAccessService.requireUnlockForNote(note);
+        cryptoKeyService.decryptFields(note);
+        note.setLocked(noteAccessService.isNoteLockedByTree(note));
         fillExtraInfo(userId, Collections.singletonList(note));
         return note;
     }
@@ -172,6 +186,7 @@ public class NoteServiceImpl implements NoteService {
         String userId = UserContext.getUserId();
         String targetFolder = folderId == null || folderId.isBlank() ? "0" : folderId;
         validateFolder(userId, targetFolder);
+        noteAccessService.requireUnlockForFolder(targetFolder);
         if (file == null || file.isEmpty()) {
             throw new BusinessException("文件不能为空");
         }
@@ -270,6 +285,8 @@ public class NoteServiceImpl implements NoteService {
     public NoteEntity update(String id, NoteDTO.SaveRequest req) {
         String userId = UserContext.getUserId();
         NoteEntity note = ownedNote(id, userId);
+        noteAccessService.requireUnlockForNote(note);
+        cryptoKeyService.decryptFields(note); // 先还原明文，再应用前端提交和重建索引
         // 文件笔记替换附件时，旧文件不再被引用，记录与文件服务器同步清理
         String oldFileId = null;
         if (req.getFileId() != null && !req.getFileId().isBlank()
@@ -312,10 +329,12 @@ public class NoteServiceImpl implements NoteService {
             }
             note.setFolderId(folderId);
         }
+        // 索引必须用明文；之后再加密落库，版本表保存的也是密文
+        searchService.indexNote(note);
+        cryptoKeyService.encryptFields(note);
         noteMapper.updateById(note);
         // 正文存 MySQL 的笔记每次保存新增一条版本；服务内部会跳过正文未变化的保存及 file 类型
         noteVersionService.record(note);
-        searchService.indexNote(note);
         if (req.getTagIds() != null) {
             setTags(id, req.getTagIds());
         }
@@ -340,6 +359,7 @@ public class NoteServiceImpl implements NoteService {
         note.setIsDeleted(0);
         note.setDeleteTime(null);
         noteMapper.updateById(note);
+        cryptoKeyService.decryptFields(note); // 索引使用明文，数据库仍保留密文
         searchService.indexNote(note);
     }
 
@@ -382,6 +402,8 @@ public class NoteServiceImpl implements NoteService {
         }
         note.setFolderId(target);
         noteMapper.updateById(note);
+        // 移动会改变继承的加密状态：移入加密目录则移除索引，移出则重建索引
+        searchService.indexNote(note);
         return get(id);
     }
 

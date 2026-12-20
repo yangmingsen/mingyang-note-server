@@ -35,6 +35,17 @@ public class AuthInterceptor implements HandlerInterceptor {
                 // /api/files/resources 是登录用户的资源记录查询，不能放行。
                 || (path.startsWith("/api/files/") && !path.equals("/api/files/resources")
                     && "GET".equalsIgnoreCase(request.getMethod()))) {
+            // 文件流保持匿名可访问（头像/图片 <img> 不带 Authorization），
+            // 但如果前端携带了 JWT，这里顺手解析用户身份，供加密文件笔记做归属校验。
+            String fileAuth = request.getHeader("Authorization");
+            if (fileAuth == null || fileAuth.isBlank()) fileAuth = request.getParameter("token");
+            String fileToken = (fileAuth != null && fileAuth.startsWith("Bearer "))
+                    ? fileAuth.substring(7).trim() : fileAuth;
+            if (fileToken != null && !fileToken.isBlank() && jwtUtil.validateToken(fileToken)) {
+                Claims claims = jwtUtil.parseToken(fileToken);
+                Object userId = claims.get("userId");
+                if (userId != null) UserContext.setUserId(String.valueOf(userId));
+            }
             return true;
         }
 

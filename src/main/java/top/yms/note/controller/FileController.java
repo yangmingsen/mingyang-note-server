@@ -1,5 +1,6 @@
 package top.yms.note.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
@@ -8,7 +9,10 @@ import top.yms.note.common.BusinessException;
 import top.yms.note.common.R;
 import top.yms.note.dto.TextPreviewVO;
 import top.yms.note.entity.FileResourceEntity;
+import top.yms.note.entity.NoteEntity;
+import top.yms.note.mapper.NoteMapper;
 import top.yms.note.service.FileService;
+import top.yms.note.service.NoteAccessService;
 import top.yms.storage.entity.FileMetaVo;
 import top.yms.storage.entity.UploadResp;
 
@@ -29,9 +33,13 @@ import java.util.Map;
 public class FileController {
 
     private final FileService fileService;
+    private final NoteMapper noteMapper;
+    private final NoteAccessService noteAccessService;
 
-    public FileController(FileService fileService) {
+    public FileController(FileService fileService, NoteMapper noteMapper, NoteAccessService noteAccessService) {
         this.fileService = fileService;
+        this.noteMapper = noteMapper;
+        this.noteAccessService = noteAccessService;
     }
 
     /**
@@ -61,6 +69,7 @@ public class FileController {
     @GetMapping("/{fileId}/text")
     public R<TextPreviewVO> text(@PathVariable String fileId,
                                  @RequestParam(value = "name", required = false) String name) {
+        requireFileAccess(fileId);
         return R.ok(fileService.readTextPreview(fileId, name));
     }
 
@@ -70,6 +79,7 @@ public class FileController {
      */
     @GetMapping("/{fileId}")
     public void stream(@PathVariable String fileId, HttpServletResponse response) {
+        requireFileAccess(fileId);
         FileMetaVo meta = fileService.getMeta(fileId);
         String type = (meta != null && meta.getType() != null && !meta.getType().isBlank())
                 ? meta.getType() : "application/octet-stream";
@@ -101,6 +111,14 @@ public class FileController {
     public R<Void> delete(@PathVariable String fileId) {
         fileService.delete(fileId);
         return R.ok();
+    }
+
+    /** 文件笔记二进制不做 AES 加密，只做阅读密码门禁；非笔记文件（头像/背景/正文图片）直接放行 */
+    private void requireFileAccess(String fileId) {
+        NoteEntity note = noteMapper.selectOne(new LambdaQueryWrapper<NoteEntity>()
+                .eq(NoteEntity::getFileId, fileId)
+                .last("LIMIT 1"));
+        if (note != null) noteAccessService.requireUnlockForNote(note);
     }
 
     private Map<String, Object> toMap(UploadResp resp) {
